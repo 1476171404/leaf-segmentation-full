@@ -38,10 +38,10 @@ data/cvppp/                     # or data/msu/
 - Store the foreground as a binary PNG with values `0` and `255`. To match the archived experiments, use the union of the annotated leaf instances as the foreground mask. **The loader uses this mask to black out the background before feeding the RGB image to the network**, including during validation.
 - The loader resizes CVPPP A1 inputs to **512 × 512** and MSU-PID inputs to **224 × 224**. Evaluation with `--eval-only` requires only the `val` directories.
 
-| Dataset | Training inputs after augmentation | Local validation split |
-| --- | ---: | --- |
-| CVPPP A1 | 696 | 12 images, IDs `113`, `114`, `115`, `116`, `118`, `119`, `120`, `121`, `123`, `124`, `126`, `127` |
-| MSU-PID | 540 from 15 plants | 25 frames from held-out plant 2 |
+The local validation split uses these samples.
+
+- **CVPPP A1** uses 12 images with IDs `113`, `114`, `115`, `116`, `118`, `119`, `120`, `121`, `123`, `124`, `126`, and `127`.
+- **MSU-PID** uses 25 frames from held-out plant 2.
 
 ## Training
 
@@ -91,7 +91,7 @@ To compute the CVPPP A1 ablation mean, train Stage 1 with seed `3407`. Reuse tha
 
 ## Code availability and third-party licenses
 
-The paper's source release is available under the [`v1.0.0` tag](https://github.com/1476171404/leaf-segmentation-full/tree/v1.0.0). The examples above use the same training and evaluation entry point.
+The paper's source release is available under the [`v1.0.1` tag](https://github.com/1476171404/leaf-segmentation-full/tree/v1.0.1). The examples above use the same training and evaluation entry point.
 
 - [MambaVision](https://github.com/NVlabs/MambaVision) is installed as a dependency under its [upstream license](https://github.com/NVlabs/MambaVision/blob/main/LICENSE).
 - The ERFNet blocks build on [Eduardo Romera's ERFNet implementation](https://github.com/Eromera/erfnet_pytorch). The spatial embedding training and transforms build on [SpatialEmbeddings](https://github.com/davyneven/SpatialEmbeddings) by Davy Neven and colleagues. Both upstream projects use [CC BY-NC 4.0](licenses/CC-BY-NC-4.0.txt). The local adaptations implement the single-plant pipeline, MambaVision-based encoder, and two-stage training.
