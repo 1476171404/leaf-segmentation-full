@@ -49,6 +49,26 @@ python train.py --dataset cvppp --data ./data/cvppp --phase 2 --eval-only --outp
 
 The first stage defaults to 512 epochs. Phase 2 defaults to 90 epochs for CVPPP A1 and 50 for MSU-PID. Use `--seed`, `--epochs`, `--batch-size`, and `--workers` to select another run. For the five-run CVPPP A1 ablation series, use 50 second-stage epochs and run seeds 3407 through 3411 from the same first-stage checkpoint. The validation reports include `table1_coco_parts.json` and `table2_phenotyping.csv` under the run's `logs/reports/val/` directory.
 
+## Paper results and checkpoints
+
+The archived experiments used these local validation sets.
+
+| Dataset | Training inputs after augmentation | Validation set |
+| --- | --- | --- |
+| CVPPP A1 | 696 images | 12 images with plant IDs 113, 114, 115, 116, 118, 119, 120, 121, 123, 124, 126, and 127 |
+| MSU-PID | 540 images from 15 plants | 25 frames from the held-out plant 2 |
+
+The paper reports metrics from the following Full-model runs. All runs below use 512 first-stage epochs. Each listed second-stage run uses its highest-SBD checkpoint.
+
+| Reported Full result | First-stage seed | Second-stage seeds | Second-stage epochs | Reported metrics |
+| --- | ---: | --- | ---: | --- |
+| CVPPP A1, main SBD and counting result | 3601 | 3408 | 90 | SBD 94.32%, aDiC 0.33 |
+| CVPPP A1, component-ablation AP | 3407 | 3407, 3408, 3409, 3410, 3411 | 50 | Mean AP 86.03% |
+| MSU-PID, selected Full run | 3512 | 3411 | 50 | SBD 97.90%, aDiC 0.04, AP 94.64% |
+
+For the five-run mean, reuse the first-stage checkpoint trained with seed 3407 and run stage 2 once per listed seed, writing each run to a separate output directory. Use the first-stage and second-stage seeds in the table to train a new checkpoint. Evaluation of a pre-existing run requires its checkpoint and the prepared validation data. The repository contains source code and instructions. Trained checkpoints and datasets are distributed separately, if made available by the authors.
+
+
 ## Third-party code
 
 - [MambaVision](https://github.com/NVlabs/MambaVision) provides the backbone and mixer as an installed dependency. Its [upstream license](https://github.com/NVlabs/MambaVision/blob/main/LICENSE) applies to that dependency.
