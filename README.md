@@ -1,77 +1,99 @@
 # Structure-aware plant leaf instance segmentation
 
-This repository contains the Full (D) configuration from *Structure-aware plant leaf instance segmentation from RGB images via geometry-discrimination collaborative learning*. The model uses a MambaVision-B backbone, stage-specific directional scanning with adaptive fusion, PPM–FPN, and geometry and seed decoders. A discriminative embedding head provides auxiliary supervision during the first training stage. Validation uses the archived Gaussian instance clustering and COCO and count metrics.
+This repository provides the **Full model (configuration D)** from *Structure-aware plant leaf instance segmentation from RGB images via geometry-discrimination collaborative learning*. The model combines stage-specific directional feature enhancement with geometry-discrimination collaborative learning. It uses MambaVision-B, adaptive directional fusion, PPM–FPN, and Gaussian clustering to predict individual leaf masks. The discriminative embedding head provides auxiliary supervision during the first training stage.
 
-## Repository layout
+The repository contains source code and usage instructions. Prepare the datasets locally and train a checkpoint or supply a compatible Full checkpoint for evaluation.
 
-- `models/` contains the Full network.
-- `criterions/` contains the geometry and discriminative losses.
-- `datasets/` and `utils/` provide data loading, clustering, and evaluation.
-- `train.py` is the training and evaluation entry point.
+## Installation
 
-## Environment
-
-Use Python 3.10 on Linux with one NVIDIA CUDA GPU. The release uses the official MambaVision 1.2.0 package and Mamba's CUDA selective-scan extension. Install a CUDA toolkit if the extension must build from source. Choose a toolkit and PyTorch build with matching CUDA versions.
+Use Python 3.10 on Linux with an NVIDIA GPU. The commands below target PyTorch 2.1.2 with CUDA 11.8. If the Mamba extension must be compiled locally, use a CUDA toolkit compatible with the installed PyTorch build.
 
 ```bash
+git clone https://github.com/1476171404/leaf-segmentation-full.git
+cd leaf-segmentation-full
 python -m venv .venv
 source .venv/bin/activate
 python -m pip install torch==2.1.2 torchvision==0.16.2 --index-url https://download.pytorch.org/whl/cu118
 python -m pip install -r requirements.txt
 python -m pip install --no-build-isolation mamba-ssm==2.2.4
 python -m pip install mambavision==1.2.0
+python train.py --help
 ```
 
-## Data
+## Data preparation
 
-The input layout matches the archived experiments. Use a dataset root with aligned PNG RGB images, binary foreground masks (0/255), and instance labels (0 for background and one nonzero label per leaf).
+Use separate dataset directories for [CVPPP A1](https://doi.org/10.1016/j.patrec.2015.10.013) and [MSU-PID](https://doi.org/10.1007/s00138-015-0734-6). For each sample, use the same filename stem for the RGB image, foreground mask, and instance label image.
 
 ```text
-dataset/
-  images/{train,val}/<sample>_rgb.png
-  images/{train,val}/<sample>_fg.png
-  annos/{train,val}/<sample>_label.png
+data/cvppp/                     # or data/msu/
+├── images/
+│   ├── train/                 # <sample>_rgb.png and <sample>_fg.png
+│   └── val/                   # <sample>_rgb.png and <sample>_fg.png
+└── annos/
+    ├── train/                 # <sample>_label.png
+    └── val/                   # <sample>_label.png
 ```
 
-The loader applies the foreground mask to the RGB image before inference. The paper's evaluations use 12 local CVPPP A1 validation images and 25 MSU-PID frames from held-out plant 2. The CVPPP A1 and MSU-PID inputs are resized to 512 × 512 and 224 × 224, respectively.
+- Store each instance label image as an integer PNG with `0` for background and a distinct positive ID for each visible leaf. Preserve the IDs when preparing or resizing labels.
+- Store the foreground as a binary PNG with values `0` and `255`. To match the archived experiments, use the union of the annotated leaf instances as the foreground mask. **The loader uses this mask to black out the background before feeding the RGB image to the network**, including during validation.
+- The loader resizes CVPPP A1 inputs to **512 × 512** and MSU-PID inputs to **224 × 224**. Evaluation with `--eval-only` requires only the `val` directories.
 
-## Train and evaluate
+| Dataset | Training inputs after augmentation | Local validation split |
+| --- | ---: | --- |
+| CVPPP A1 | 696 | 12 images, IDs `113`, `114`, `115`, `116`, `118`, `119`, `120`, `121`, `123`, `124`, `126`, `127` |
+| MSU-PID | 540 from 15 plants | 25 frames from held-out plant 2 |
 
-Phase 1 trains the encoder and geometry/embedding decoder with the seed decoder frozen. Phase 2 loads the first-stage best-IoU checkpoint and trains the seed decoder. Set `--dataset msu` and use the MSU-PID dataset root for the second dataset.
+## Training
+
+Stage 1 trains the encoder and the geometry and embedding decoder with the seed decoder frozen. Stage 2 starts from the Stage 1 best-IoU checkpoint and trains only the seed decoder. Use a separate output directory for each run.
 
 ```bash
-python train.py --dataset cvppp --data ./data/cvppp --phase 1 --output ./runs/cvppp/phase1
-python train.py --dataset cvppp --data ./data/cvppp --phase 2 --output ./runs/cvppp/phase2 \
-  --checkpoint ./runs/cvppp/phase1/best_iou_model.pth
-python train.py --dataset cvppp --data ./data/cvppp --phase 2 --eval-only --output ./runs/cvppp/eval \
-  --checkpoint ./runs/cvppp/phase2/best_sbd_model.pth
+# CVPPP A1, selected run for the reported SBD and counting result
+python train.py --dataset cvppp --data data/cvppp --phase 1 \
+  --seed 3601 --epochs 512 --output runs/cvppp/phase1
+python train.py --dataset cvppp --data data/cvppp --phase 2 \
+  --seed 3408 --epochs 90 --output runs/cvppp/phase2 \
+  --checkpoint runs/cvppp/phase1/best_iou_model.pth
 ```
 
-The first stage defaults to 512 epochs. Phase 2 defaults to 90 epochs for CVPPP A1 and 50 for MSU-PID. Use `--seed`, `--epochs`, `--batch-size`, and `--workers` to select another run. For the five-run CVPPP A1 ablation series, use 50 second-stage epochs and run seeds 3407 through 3411 from the same first-stage checkpoint. The validation reports include `table1_coco_parts.json` and `table2_phenotyping.csv` under the run's `logs/reports/val/` directory.
+For MSU-PID, use `--dataset msu`, point `--data` to `data/msu`, and use Stage 1 seed `3512` for 512 epochs and Stage 2 seed `3411` for 50 epochs. The default batch size is `8` and the default worker count is `4`. Use `--batch-size` or `--workers` to override them.
 
-## Paper results and checkpoints
+## Evaluation
 
-The archived experiments used these local validation sets.
+```bash
+python train.py --dataset cvppp --data data/cvppp --phase 2 --eval-only \
+  --checkpoint runs/cvppp/phase2/best_sbd_model.pth --output runs/cvppp/eval
+```
 
-| Dataset | Training inputs after augmentation | Validation set |
-| --- | --- | --- |
-| CVPPP A1 | 696 images | 12 images with plant IDs 113, 114, 115, 116, 118, 119, 120, 121, 123, 124, 126, and 127 |
-| MSU-PID | 540 images from 15 plants | 25 frames from the held-out plant 2 |
+The evaluation command writes COCO metrics to `table1_coco_parts.json` and per-image phenotyping metrics and their summaries to `table2_phenotyping.csv` under `runs/cvppp/eval/logs/reports/val/`.
 
-The paper reports metrics from the following Full-model runs. All runs below use 512 first-stage epochs. Each listed second-stage run uses its highest-SBD checkpoint.
+## Results reported in the manuscript
 
-| Reported Full result | First-stage seed | Second-stage seeds | Second-stage epochs | Reported metrics |
+All rows used 512 Stage 1 epochs. Each Stage 2 run was evaluated at its highest-SBD checkpoint. SBD is Symmetric Best Dice, and aDiC is the mean absolute leaf count error.
+
+| Dataset and result | Stage 1 seed | Stage 2 seed(s) | Stage 2 epochs | Reported metrics |
 | --- | ---: | --- | ---: | --- |
-| CVPPP A1, main SBD and counting result | 3601 | 3408 | 90 | SBD 94.32%, aDiC 0.33 |
-| CVPPP A1, component-ablation AP | 3407 | 3407, 3408, 3409, 3410, 3411 | 50 | Mean AP 86.03% |
-| MSU-PID, selected Full run | 3512 | 3411 | 50 | SBD 97.90%, aDiC 0.04, AP 94.64% |
+| CVPPP A1, selected run | 3601 | 3408 | 90 | 94.32% SBD, 0.33 aDiC |
+| CVPPP A1, component-ablation mean | 3407 | 3407–3411 | 50 | 86.03% mean AP |
+| MSU-PID, selected run | 3512 | 3411 | 50 | 97.90% SBD, 0.04 aDiC, 94.64% AP |
 
-For the five-run mean, reuse the first-stage checkpoint trained with seed 3407 and run stage 2 once per listed seed, writing each run to a separate output directory. Use the first-stage and second-stage seeds in the table to train a new checkpoint. Evaluation of a pre-existing run requires its checkpoint and the prepared validation data. The repository contains source code and instructions. Trained checkpoints and datasets are distributed separately, if made available by the authors.
+To compute the CVPPP A1 ablation mean, train Stage 1 with seed `3407`. Reuse that checkpoint for five independent Stage 2 runs, one per seed from `3407` to `3411`, with `--epochs 50`. Average the five segmentation AP values. The CVPPP A1 SBD and aDiC in the first row come from the selected run identified in that row.
 
+## Source layout
 
-## Third-party code
+| Path | Contents |
+| --- | --- |
+| `models/` | Full network and decoder blocks |
+| `criterions/` | Spatial embedding and discriminative losses |
+| `datasets/` | Dataset loaders and preprocessing |
+| `utils/` | Instance clustering and evaluation |
+| `train.py` | Two-stage training and evaluation |
 
-- [MambaVision](https://github.com/NVlabs/MambaVision) provides the backbone and mixer as an installed dependency. Its [upstream license](https://github.com/NVlabs/MambaVision/blob/main/LICENSE) applies to that dependency.
-- The ERFNet blocks are adapted from [Eduardo Romera's ERFNet implementation](https://github.com/Eromera/erfnet_pytorch). The spatial embedding training and transform code builds on [SpatialEmbeddings](https://github.com/davyneven/SpatialEmbeddings) by Davy Neven and colleagues. Both upstream projects use CC BY-NC 4.0. The local adaptations implement the single-plant pipeline, the new backbone, and the two-stage training setup. See [the upstream license text](licenses/CC-BY-NC-4.0.txt).
-- `criterions/lovasz_losses.py` includes code by [Maxim Berman](https://github.com/bermanmaxim/LovaszSoftmax), distributed under the [MIT license](licenses/LovaszSoftmax-MIT.txt).
-- `utils/coco_eval.py`, `utils/coco_utils.py`, `utils/transforms.py`, and `utils/utils.py` include adapted [Torchvision detection references](https://github.com/pytorch/vision/tree/main/references/detection), distributed under the [BSD 3-Clause license](licenses/Torchvision-BSD-3-Clause.txt).
+## Code availability and third-party licenses
+
+The paper's source release is available under the [`v1.0.0` tag](https://github.com/1476171404/leaf-segmentation-full/tree/v1.0.0). The examples above use the same training and evaluation entry point.
+
+- [MambaVision](https://github.com/NVlabs/MambaVision) is installed as a dependency under its [upstream license](https://github.com/NVlabs/MambaVision/blob/main/LICENSE).
+- The ERFNet blocks build on [Eduardo Romera's ERFNet implementation](https://github.com/Eromera/erfnet_pytorch). The spatial embedding training and transforms build on [SpatialEmbeddings](https://github.com/davyneven/SpatialEmbeddings) by Davy Neven and colleagues. Both upstream projects use [CC BY-NC 4.0](licenses/CC-BY-NC-4.0.txt). The local adaptations implement the single-plant pipeline, MambaVision-based encoder, and two-stage training.
+- The [Lovász-Softmax loss](https://github.com/bermanmaxim/LovaszSoftmax) uses the [MIT license](licenses/LovaszSoftmax-MIT.txt).
+- The adapted [Torchvision detection utilities](https://github.com/pytorch/vision/tree/main/references/detection) use the [BSD 3-Clause license](licenses/Torchvision-BSD-3-Clause.txt).
